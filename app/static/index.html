@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin - Luxe Salon & Spa</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-title">Luxe Salon & Spa</div>
+        <div class="brand-subtitle">Management Console</div>
+      </div>
+      <nav class="nav-menu">
+        <a class="nav-item active" data-target="view-overview">Overview</a>
+        <a class="nav-item" data-target="view-appointments">Appointments</a>
+        <a class="nav-item" data-target="view-call-logs">Call Logs</a>
+      </nav>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- Header -->
+      <header class="top-header">
+        <h1 class="page-title" id="page-title">Overview</h1>
+        <div class="header-actions">
+          <button id="btn-refresh" class="btn btn-secondary">
+            Refresh Data
+          </button>
+        </div>
+      </header>
+
+      <!-- Content Area -->
+      <div class="content-area">
+        
+        <!-- Overview View -->
+        <section id="view-overview" class="view-section active">
+          <!-- Metrics -->
+          <div class="metrics-grid">
+            <div class="metric-card">
+              <div class="metric-label">Today's Bookings</div>
+              <div class="metric-value" id="metric-today">0</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">Upcoming Bookings</div>
+              <div class="metric-value" id="metric-upcoming">0</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">Confirmed (All Time)</div>
+              <div class="metric-value" id="metric-confirmed">0</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">Total Bookings</div>
+              <div class="metric-value" id="metric-total">0</div>
+            </div>
+          </div>
+
+          <!-- Recent Appointments Snapshot -->
+          <div class="table-card">
+            <div class="table-header">
+              <div class="table-title">Recent Appointments</div>
+              <div class="table-actions">
+                <button class="btn btn-secondary" onclick="switchView('view-appointments')">View All</button>
+              </div>
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Customer</th>
+                  <th>Service</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-recent">
+                <tr><td colspan="4" class="loading-cell"><div class="spinner"></div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Appointments View -->
+        <section id="view-appointments" class="view-section">
+          <div class="table-card">
+            <div class="table-header">
+              <div class="table-title">All Appointments</div>
+              <div class="table-actions">
+                <input type="text" id="search-appointments" class="input-search" placeholder="Search customer...">
+              </div>
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date & Time</th>
+                  <th>Customer</th>
+                  <th>Phone</th>
+                  <th>Service</th>
+                  <th>Status</th>
+                  <th>Created At</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-appointments">
+                <tr><td colspan="6" class="loading-cell"><div class="spinner"></div></td></tr>
+              </tbody>
+            </table>
+            <div class="pagination">
+              <div class="pagination-info" id="appointments-page-info">Showing page 1</div>
+              <div class="pagination-controls">
+                <button class="btn-page" id="btn-appt-prev">Prev</button>
+                <button class="btn-page" id="btn-appt-next">Next</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Call Logs View -->
+        <section id="view-call-logs" class="view-section">
+          <div class="table-card">
+            <div class="table-header">
+              <div class="table-title">Call History</div>
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Caller</th>
+                  <th>Date & Time</th>
+                  <th>Duration</th>
+                  <th>Status</th>
+                  <th>Outcome</th>
+                  <th>Booking</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-calls">
+                <tr><td colspan="7" class="loading-cell"><div class="spinner"></div></td></tr>
+              </tbody>
+            </table>
+            <div class="pagination">
+              <div class="pagination-info" id="calls-page-info">Showing page 1</div>
+              <div class="pagination-controls">
+                <button class="btn-page" id="btn-call-prev">Prev</button>
+                <button class="btn-page" id="btn-call-next">Next</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <!-- Call Detail Drawer (Modal) -->
+    <div id="drawer-overlay" class="drawer-overlay"></div>
+    <div id="call-drawer" class="drawer">
+      <div class="drawer-header">
+        <h2 class="drawer-title">Call Details</h2>
+        <button id="btn-close-drawer" class="btn-icon">&times;</button>
+      </div>
+      <div class="drawer-content" id="drawer-content">
+        <div class="spinner"></div>
+      </div>
+    </div>
+  </div>
+  <script src="/static/js/dashboard.js"></script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+services:
+  # ── PostgreSQL ───────────────────────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: receptionist
+      POSTGRES_PASSWORD: receptionist
+      POSTGRES_DB: receptionist_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U receptionist -d receptionist_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── FastAPI app ──────────────────────────────────────────────────────────────
+  app:
+    build:
+      context: .
+      target: development           # Switch to "production" for prod deploys
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Override DB URL to use docker service name
+      DATABASE_URL: postgresql+asyncpg://receptionist:receptionist@db:5432/receptionist_db
+      ENVIRONMENT: development
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app                      # Hot-reload in dev; remove for production
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

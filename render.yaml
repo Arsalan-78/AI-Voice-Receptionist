@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: ai-voice-receptionist
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: receptionist-db
+          property: connectionString
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: VAPI_WEBHOOK_SECRET
+        sync: false
+      - key: VAPI_PRIVATE_API_KEY
+        sync: false
+
+databases:
+  - name: receptionist-db
+    databaseName: receptionist_db
+    user: receptionist
+    plan: free
