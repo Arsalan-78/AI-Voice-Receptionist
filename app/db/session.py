@@ -1,6 +1,8 @@
 """
 Async SQLAlchemy session factory and DB lifecycle helpers.
 """
+import asyncio
+
 from sqlalchemy.exc import (
     DBAPIError,
     InterfaceError,
@@ -126,6 +128,35 @@ async def init_db() -> None:
         raise DatabaseConnectionError(
             f"Unexpected DB initialisation error for {settings.masked_database_url}"
         ) from exc
+
+    # Run migrations on startup
+    logger.info("Running database migrations...")
+    await _run_migrations()
+
+
+async def _run_migrations() -> None:
+    """Run pending Alembic migrations."""
+    try:
+        from alembic.config import Config
+        from alembic.script import ScriptDirectory
+        from alembic.runtime.migration import MigrationContext
+        
+        # Create Alembic config
+        alembic_cfg = Config("alembic.ini")
+        alembic_cfg.set_main_option("sqlalchemy.url", settings.database_url)
+        
+        # Run migrations using async
+        def sync_run_migrations():
+            from alembic import command
+            command.upgrade(alembic_cfg, "head")
+        
+        # Run in thread pool to avoid blocking async
+        loop = asyncio.get_event_loop()
+        await loop.run_in_executor(None, sync_run_migrations)
+        
+        logger.info("Database migrations completed successfully")
+    except Exception as exc:
+        logger.warning(f"Migration error (continuing anyway): {exc}")
 
 
 async def close_db() -> None:
