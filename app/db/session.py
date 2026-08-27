@@ -58,8 +58,7 @@ CONNECTION_FAILURE_MESSAGE = """
      from docker-compose. On Render/Neon you MUST set DATABASE_URL
      to the full external Postgres connection string provided by
      your hosted database (NOT postgres://...@localhost:5432/...).
-  2. The database URL does not have sslmode=require. In production
-     ENVIRONMENT=production this is now appended automatically,
+  2. In production, SSL (ssl=require) is automatically appended,
      but make sure ENVIRONMENT=production is set on your service.
   3. The Postgres server is not running / is not reachable from
      the current network. Hosted providers sometimes require IP
@@ -71,8 +70,7 @@ CONNECTION_FAILURE_MESSAGE = """
     full 'External Database URL' from your Render Postgres
     service. Set ENVIRONMENT=production.
   ▢ Neon Dashboard → copy the full connection string
-    (postgresql://user:pw@endpoint/dbname?sslmode=require) and
-    paste it as DATABASE_URL.
+    (postgresql://user:pw@endpoint/dbname) and paste it as DATABASE_URL.
   ▢ Verify the database user/password/db-name match what the
     hosted provider shows for your instance.
 

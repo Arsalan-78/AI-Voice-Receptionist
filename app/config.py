@@ -28,10 +28,13 @@ def _mask_database_url(url: str) -> str:
 
 def _append_sslmode_if_needed(url: str, environment: str) -> str:
     """
-    In production mode, ensure sslmode=require is set on the connection URL
+    In production mode, ensure SSL is enabled for the connection
     (Render / Neon / Supabase / all hosted Postgres providers require TLS).
 
-    Does nothing if sslmode is already present on the query string (respects
+    For asyncpg, we use the standard URL query parameter that asyncpg understands:
+    ?ssl=true (or ?ssl=require for stricter validation).
+
+    Does nothing if ssl is already present on the query string (respects
     the user's explicit choice), or if environment != production.
     """
     if environment != "production":
@@ -39,10 +42,11 @@ def _append_sslmode_if_needed(url: str, environment: str) -> str:
     try:
         parsed = urllib.parse.urlparse(url)
         qs = urllib.parse.parse_qs(parsed.query)
-        if "sslmode" in qs:
+        # Check for both sslmode (psycopg2 style) and ssl (asyncpg style)
+        if "sslmode" in qs or "ssl" in qs:
             return url
         new_query_items = list(urllib.parse.parse_qsl(parsed.query))
-        new_query_items.append(("sslmode", "require"))
+        new_query_items.append(("ssl", "require"))
         new_qs = urllib.parse.urlencode(new_query_items)
         return parsed._replace(query=new_qs).geturl()
     except Exception:
