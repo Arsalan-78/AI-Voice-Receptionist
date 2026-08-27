@@ -1,5 +1,9 @@
 services:
   # ── PostgreSQL ───────────────────────────────────────────────────────────────
+  # LOCAL DEVELOPMENT ONLY. This spins up a throwaway Postgres inside Docker.
+  # ⚠️  For Render / Railway / Neon / Supabase / any real production deploy —
+  #    do NOT use this service. Set DATABASE_URL in your provider env vars
+  #    to point at your hosted Postgres instance instead.
   db:
     image: postgres:16-alpine
     restart: unless-stopped
@@ -26,7 +30,9 @@ services:
     env_file:
       - .env
     environment:
-      # Override DB URL to use docker service name
+      # ⚠️  LOCAL-ONLY (within docker network, @db host). This will be
+      #    REFUSED on Render/Neon — you MUST set DATABASE_URL explicitly in
+      #    your hosting provider's environment variables.
       DATABASE_URL: postgresql+asyncpg://receptionist:receptionist@db:5432/receptionist_db
       ENVIRONMENT: development
     ports:

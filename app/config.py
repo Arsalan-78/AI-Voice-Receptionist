@@ -2,11 +2,51 @@
 Application configuration using pydantic-settings.
 All secrets and API keys are loaded from environment variables.
 """
+import urllib.parse
 from functools import lru_cache
 from typing import Literal
 
 from pydantic import Field, PostgresDsn, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _mask_database_url(url: str) -> str:
+    """Return a safe-for-logs copy of the DB URL (password is removed)."""
+    try:
+        parsed = urllib.parse.urlparse(url)
+        netloc = parsed.hostname or ""
+        if parsed.port:
+            netloc += f":{parsed.port}"
+        if parsed.username:
+            prefix = f"{parsed.username}:***@"
+        else:
+            prefix = ""
+        return f"{parsed.scheme}://{prefix}{netloc}{parsed.path}"
+    except Exception:
+        return "***<could-not-parse-database-url>***"
+
+
+def _append_sslmode_if_needed(url: str, environment: str) -> str:
+    """
+    In production mode, ensure sslmode=require is set on the connection URL
+    (Render / Neon / Supabase / all hosted Postgres providers require TLS).
+
+    Does nothing if sslmode is already present on the query string (respects
+    the user's explicit choice), or if environment != production.
+    """
+    if environment != "production":
+        return url
+    try:
+        parsed = urllib.parse.urlparse(url)
+        qs = urllib.parse.parse_qs(parsed.query)
+        if "sslmode" in qs:
+            return url
+        new_query_items = list(urllib.parse.parse_qsl(parsed.query))
+        new_query_items.append(("sslmode", "require"))
+        new_qs = urllib.parse.urlencode(new_query_items)
+        return parsed._replace(query=new_qs).geturl()
+    except Exception:
+        return url
 
 
 class Settings(BaseSettings):
@@ -29,7 +69,7 @@ class Settings(BaseSettings):
     # ── Database ─────────────────────────────────────────────────────────────
     database_url: str = Field(
         default="postgresql+asyncpg://receptionist:receptionist@localhost:5432/receptionist_db",
-        description="Async-compatible PostgreSQL connection string",
+        description="Async-compatible PostgreSQL connection string (postgresql+asyncpg://).",
     )
 
     # ── Groq / LLM ───────────────────────────────────────────────────────────
@@ -77,12 +117,25 @@ class Settings(BaseSettings):
 
     @field_validator("database_url", mode="before")
     @classmethod
-    def ensure_asyncpg_driver(cls, v: str) -> str:
-        """Ensure the connection string uses the asyncpg driver."""
+    def normalise_database_url(cls, v: str, info) -> str:
+        """
+        Three passes over the raw DB URL:
+        1. Ensure the SQLAlchemy asyncpg driver scheme
+           (postgresql:// | postgres://  →  postgresql+asyncpg://).
+        2. In PRODUCTION automatically append ?sslmode=require unless the
+           user has already set sslmode explicitly (hosted Postgres needs TLS).
+
+        NOTE: environment is evaluated FIRST by pydantic from the env vars
+        before this validator runs on database_url. To access environment
+        we pull it directly from os.environ as a safe fallback too.
+        """
+        import os
+        env_val = os.environ.get("ENVIRONMENT", "development").lower()
         if v.startswith("postgresql://"):
-            return v.replace("postgresql://", "postgresql+asyncpg://", 1)
-        if v.startswith("postgres://"):
-            return v.replace("postgres://", "postgresql+asyncpg://", 1)
+            v = v.replace("postgresql://", "postgresql+asyncpg://", 1)
+        elif v.startswith("postgres://"):
+            v = v.replace("postgres://", "postgresql+asyncpg://", 1)
+        v = _append_sslmode_if_needed(v, env_val)
         return v
 
     @property
@@ -92,6 +145,10 @@ class Settings(BaseSettings):
     @property
     def is_development(self) -> bool:
         return self.environment == "development"
+
+    @property
+    def masked_database_url(self) -> str:
+        return _mask_database_url(self.database_url)
 
 
 @lru_cache(maxsize=1)

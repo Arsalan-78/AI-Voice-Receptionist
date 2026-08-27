@@ -1,6 +1,11 @@
 """
 Async SQLAlchemy session factory and DB lifecycle helpers.
 """
+from sqlalchemy.exc import (
+    DBAPIError,
+    InterfaceError,
+    OperationalError,
+)
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -35,15 +40,94 @@ AsyncSessionLocal: async_sessionmaker[AsyncSession] = async_sessionmaker(
 )
 
 
+def _looks_like_localhost(url: str) -> bool:
+    return any(h in url for h in ["localhost", "127.0.0.1", "0.0.0.0", "@db:", "@postgres:"])
+
+
+CONNECTION_FAILURE_MESSAGE = """
+═══════════════════════════════════════════════════════════════════════
+  ❌  COULD NOT CONNECT TO DATABASE ❌
+═══════════════════════════════════════════════════════════════════════
+
+  Tried to connect using: {masked_url}
+  Environment: {environment}
+
+  Most likely causes (Render / Neon / Railway / production deployments):
+  ───────────────────────────────────────────────────────────────────
+  1. DATABASE_URL is still the default localhost-only value
+     from docker-compose. On Render/Neon you MUST set DATABASE_URL
+     to the full external Postgres connection string provided by
+     your hosted database (NOT postgres://...@localhost:5432/...).
+  2. The database URL does not have sslmode=require. In production
+     ENVIRONMENT=production this is now appended automatically,
+     but make sure ENVIRONMENT=production is set on your service.
+  3. The Postgres server is not running / is not reachable from
+     the current network. Hosted providers sometimes require IP
+     allowlisting (Neon/Supabase) or attach to the same private
+     network (Render private services).
+
+  Quick checklist:
+  ▢ Render Dashboard → Environment → add DATABASE_URL with the
+    full 'External Database URL' from your Render Postgres
+    service. Set ENVIRONMENT=production.
+  ▢ Neon Dashboard → copy the full connection string
+    (postgresql://user:pw@endpoint/dbname?sslmode=require) and
+    paste it as DATABASE_URL.
+  ▢ Verify the database user/password/db-name match what the
+    hosted provider shows for your instance.
+
+  Underlying error: {err_type}: {err_message}
+═══════════════════════════════════════════════════════════════════════
+"""
+
+
+class DatabaseConnectionError(RuntimeError):
+    """Raised when init_db() cannot connect to Postgres.
+
+    Distinct from a generic Exception so lifespan can distinguish
+    DB-connect failures from other startup errors (e.g. imports).
+    """
+
+
 async def init_db() -> None:
-    """Verify database connectivity on startup."""
+    """Verify database connectivity on startup.
+
+    On failure raises DatabaseConnectionError after logging a
+    clear, operator-friendly diagnostic block. The intention is
+    that Render logs show this block FIRST, not a 100-line
+    asyncpg connect_utils traceback.
+    """
     try:
         async with engine.begin() as conn:
             await conn.execute(text("SELECT 1"))
-        logger.info("Database connection verified", extra={"url": settings.database_url.split("@")[-1]})
+        logger.info(
+            "Database connection verified",
+            extra={"url": settings.masked_database_url},
+        )
+    except (OperationalError, InterfaceError, DBAPIError, ConnectionRefusedError, OSError) as exc:
+        logger.critical(
+            CONNECTION_FAILURE_MESSAGE.format(
+                masked_url=settings.masked_database_url,
+                environment=settings.environment,
+                err_type=type(exc).__name__,
+                err_message=str(exc).splitlines()[0],
+            ),
+        )
+        raise DatabaseConnectionError(
+            f"Failed to connect to {settings.masked_database_url}"
+        ) from exc
     except Exception as exc:
-        logger.critical("Cannot connect to database on startup: %s", exc)
-        raise
+        logger.critical(
+            CONNECTION_FAILURE_MESSAGE.format(
+                masked_url=settings.masked_database_url,
+                environment=settings.environment,
+                err_type=type(exc).__name__,
+                err_message=str(exc).splitlines()[0],
+            ),
+        )
+        raise DatabaseConnectionError(
+            f"Unexpected DB initialisation error for {settings.masked_database_url}"
+        ) from exc
 
 
 async def close_db() -> None:

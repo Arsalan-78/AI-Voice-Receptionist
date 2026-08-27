@@ -5,6 +5,7 @@ Lifecycle:
   - startup  → configure logging, verify DB connectivity
   - shutdown → close DB connection pool
 """
+import sys
 import time
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
@@ -15,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import get_settings
-from app.db.session import close_db, init_db
+from app.db.session import DatabaseConnectionError, close_db, init_db
 from app.utils.logging_config import get_logger, setup_logging
 
 settings = get_settings()
@@ -34,7 +35,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.app_version,
         settings.environment,
     )
-    await init_db()
+    try:
+        await init_db()
+    except DatabaseConnectionError:
+        # The detailed diagnostic block has already been printed by init_db().
+        # Exit cleanly so Render's last lines in the logs are the friendly
+        # checklist, not a 100-line uvicorn / asyncpg traceback.
+        logger.critical("Database connection failed — exiting immediately.")
+        sys.exit(4)
+    except Exception as exc:  # pragma: no cover - defensive catch-all
+        logger.exception("Unexpected startup error: %s", exc)
+        sys.exit(5)
     yield
     logger.info("Shutting down — closing DB pool")
     await close_db()
