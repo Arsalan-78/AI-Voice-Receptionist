@@ -3,117 +3,212 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin - Luxe Salon & Spa</title>
+  <title>Luxe Salon & Spa — Management Console</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/css/dashboard.css">
 </head>
 <body>
-  <div class="app-layout">
-    <!-- Sidebar -->
-    <aside class="sidebar">
-      <div class="brand">
-        <div class="brand-title">Luxe Salon & Spa</div>
-        <div class="brand-subtitle">Management Console</div>
-      </div>
-      <nav class="nav-menu">
-        <a class="nav-item active" data-target="view-overview">Overview</a>
-        <a class="nav-item" data-target="view-appointments">Appointments</a>
-        <a class="nav-item" data-target="view-call-logs">Call Logs</a>
-      </nav>
-    </aside>
+  <div class="app-shell">
+    <!-- Top Masthead -->
+    <header class="masthead">
+      <div class="masthead-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" x2="12" y1="19" y2="22"/>
+            </svg>
+          </div>
+          <div class="brand-copy">
+            <span class="brand-title" id="brand-title">Luxe Salon & Spa</span>
+            <span class="brand-subtitle">Management Console</span>
+          </div>
+        </div>
 
-    <!-- Main Content -->
-    <main class="main-content">
-      <!-- Header -->
-      <header class="top-header">
-        <h1 class="page-title" id="page-title">Overview</h1>
-        <div class="header-actions">
-          <button id="btn-refresh" class="btn btn-secondary">
-            Refresh Data
+        <nav class="primary-nav" aria-label="Primary">
+          <button type="button" class="nav-item active" data-target="view-overview">Overview</button>
+          <button type="button" class="nav-item" data-target="view-appointments">Appointments</button>
+          <button type="button" class="nav-item" data-target="view-call-logs">Call Logs</button>
+        </nav>
+
+        <div class="masthead-actions">
+          <div class="desk-status" id="desk-status">
+            <span class="status-dot" id="desk-status-dot" aria-hidden="true"></span>
+            <span class="desk-status-text" id="desk-status-text">Checking status</span>
+          </div>
+          <button type="button" id="btn-test-call" class="btn btn-primary" hidden>Test voice call</button>
+          <button type="button" id="btn-vapi-settings" class="btn btn-secondary">Vapi setup</button>
+          <button type="button" id="btn-refresh" class="btn btn-secondary" aria-label="Refresh">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+              <path d="M3 3v5h5"/>
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+              <path d="M16 16h5v5"/>
+            </svg>
+            <span>Refresh</span>
           </button>
         </div>
-      </header>
+      </div>
+    </header>
 
-      <!-- Content Area -->
-      <div class="content-area">
-        
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <div class="workspace-inner">
+        <div class="view-header">
+          <h1 class="page-title" id="page-title">Overview</h1>
+          <div class="page-date" id="page-period"></div>
+        </div>
+
         <!-- Overview View -->
         <section id="view-overview" class="view-section active">
-          <!-- Metrics -->
-          <div class="metrics-grid">
-            <div class="metric-card">
-              <div class="metric-label">Today's Bookings</div>
-              <div class="metric-value" id="metric-today">0</div>
+          <!-- Hero Reception Desk Strip -->
+          <div class="hero-strip">
+            <div class="hero-primary">
+              <div class="hero-label">Today at the desk</div>
+              <div class="hero-figure-row">
+                <span class="hero-figure" id="metric-today">—</span>
+                <span class="hero-unit">bookings scheduled</span>
+              </div>
+              <p class="hero-note" id="salon-hours-note">Loading live schedule...</p>
             </div>
-            <div class="metric-card">
-              <div class="metric-label">Upcoming Bookings</div>
-              <div class="metric-value" id="metric-upcoming">0</div>
-            </div>
-            <div class="metric-card">
-              <div class="metric-label">Confirmed (All Time)</div>
-              <div class="metric-value" id="metric-confirmed">0</div>
-            </div>
-            <div class="metric-card">
-              <div class="metric-label">Total Bookings</div>
-              <div class="metric-value" id="metric-total">0</div>
+
+            <div class="hero-ledger" aria-label="Booking summary">
+              <div class="ledger-cell">
+                <div class="ledger-label">Upcoming</div>
+                <div class="ledger-value" id="metric-upcoming">—</div>
+                <div class="ledger-hint">Future dates</div>
+              </div>
+              <div class="ledger-cell">
+                <div class="ledger-label">Confirmed</div>
+                <div class="ledger-value accent" id="metric-confirmed">—</div>
+                <div class="ledger-hint">Verified by desk</div>
+              </div>
+              <div class="ledger-cell">
+                <div class="ledger-label">Total recorded</div>
+                <div class="ledger-value" id="metric-total">—</div>
+                <div class="ledger-hint">All time</div>
+              </div>
             </div>
           </div>
 
-          <!-- Recent Appointments Snapshot -->
-          <div class="table-card">
-            <div class="table-header">
-              <div class="table-title">Recent Appointments</div>
-              <div class="table-actions">
-                <button class="btn btn-secondary" onclick="switchView('view-appointments')">View All</button>
+          <!-- Analytics Split -->
+          <div class="analytics-grid">
+            <div class="surface-block chart-block">
+              <div class="block-header">
+                <div>
+                  <h2 class="block-title">Weekly schedule cadence</h2>
+                  <p class="block-subtitle">Appointments distributed across operating days</p>
+                </div>
+                <div class="chart-legend">
+                  <span class="legend-item"><span class="legend-swatch peak"></span>Peak day</span>
+                  <span class="legend-item"><span class="legend-swatch base"></span>Standard</span>
+                </div>
+              </div>
+              <div class="chart-body" id="weekly-chart">
+                <div class="empty-state">Loading schedule cadence</div>
               </div>
             </div>
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Customer</th>
-                  <th>Service</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody id="tbody-recent">
-                <tr><td colspan="4" class="loading-cell"><div class="spinner"></div></td></tr>
-              </tbody>
-            </table>
+
+            <div class="surface-block breakdown-block">
+              <div class="block-header">
+                <div>
+                  <h2 class="block-title">Treatment mix</h2>
+                  <p class="block-subtitle">Share by requested service</p>
+                </div>
+              </div>
+              <div class="breakdown-list" id="service-breakdown">
+                <div class="empty-state">Loading treatments</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Recent Appointments Ledger -->
+          <div class="surface-block ledger-block">
+            <div class="block-header">
+              <div>
+                <h2 class="block-title">Recent appointments</h2>
+                <p class="block-subtitle">Latest bookings captured by the voice receptionist</p>
+              </div>
+              <button type="button" class="btn btn-secondary" id="btn-view-all-appts">View all appointments</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Date &amp; time</th>
+                    <th>Client</th>
+                    <th>Service</th>
+                    <th>Status</th>
+                    <th class="col-actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-recent">
+                  <tr><td colspan="5" class="loading-cell"><div class="spinner"></div></td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
 
         <!-- Appointments View -->
         <section id="view-appointments" class="view-section">
-          <div class="table-card">
-            <div class="table-header">
-              <div class="table-title">All Appointments</div>
-              <div class="table-actions">
-                <input type="text" id="search-appointments" class="input-search" placeholder="Search customer...">
+          <div class="surface-block ledger-block">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <div class="filter-tabs" role="tablist" aria-label="Filter appointments by status">
+                  <button type="button" class="filter-tab active" data-status="">All</button>
+                  <button type="button" class="filter-tab" data-status="confirmed">Confirmed</button>
+                  <button type="button" class="filter-tab" data-status="pending">Pending</button>
+                  <button type="button" class="filter-tab" data-status="cancelled">Cancelled</button>
+                </div>
+
+                <div class="date-scope">
+                  <button type="button" class="scope-btn active" data-date-scope="">All dates</button>
+                  <button type="button" class="scope-btn" data-date-scope="today">Today</button>
+                  <button type="button" class="scope-btn" data-date-scope="upcoming">Upcoming</button>
+                  <input type="date" id="filter-date-picker" class="input-date" aria-label="Filter by specific date">
+                </div>
+              </div>
+
+              <div class="toolbar-right">
+                <div class="search-wrap">
+                  <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"/>
+                    <path d="m21 21-4.3-4.3"/>
+                  </svg>
+                  <input type="text" id="search-appointments" class="input-search" placeholder="Search client, phone, or service" aria-label="Search appointments">
+                </div>
+                <button type="button" id="btn-export-csv" class="btn btn-secondary">Export CSV</button>
               </div>
             </div>
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Date & Time</th>
-                  <th>Customer</th>
-                  <th>Phone</th>
-                  <th>Service</th>
-                  <th>Status</th>
-                  <th>Created At</th>
-                </tr>
-              </thead>
-              <tbody id="tbody-appointments">
-                <tr><td colspan="6" class="loading-cell"><div class="spinner"></div></td></tr>
-              </tbody>
-            </table>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Date &amp; time</th>
+                    <th>Client</th>
+                    <th>Phone</th>
+                    <th>Service</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th class="col-actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-appointments">
+                  <tr><td colspan="7" class="loading-cell"><div class="spinner"></div></td></tr>
+                </tbody>
+              </table>
+            </div>
+
             <div class="pagination">
-              <div class="pagination-info" id="appointments-page-info">Showing page 1</div>
+              <div class="pagination-info" id="appointments-page-info">Page 1</div>
               <div class="pagination-controls">
-                <button class="btn-page" id="btn-appt-prev">Prev</button>
-                <button class="btn-page" id="btn-appt-next">Next</button>
+                <button type="button" class="btn-page" id="btn-appt-prev">Previous</button>
+                <button type="button" class="btn-page" id="btn-appt-next">Next</button>
               </div>
             </div>
           </div>
@@ -121,50 +216,118 @@
 
         <!-- Call Logs View -->
         <section id="view-call-logs" class="view-section">
-          <div class="table-card">
-            <div class="table-header">
-              <div class="table-title">Call History</div>
+          <div class="calls-summary" id="calls-summary">
+            <div class="summary-stat">
+              <span class="summary-label">Calls loaded</span>
+              <span class="summary-value" id="calls-stat-total">—</span>
             </div>
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Caller</th>
-                  <th>Date & Time</th>
-                  <th>Duration</th>
-                  <th>Status</th>
-                  <th>Outcome</th>
-                  <th>Booking</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody id="tbody-calls">
-                <tr><td colspan="7" class="loading-cell"><div class="spinner"></div></td></tr>
-              </tbody>
-            </table>
+            <div class="summary-stat">
+              <span class="summary-label">Linked bookings</span>
+              <span class="summary-value" id="calls-stat-booked">—</span>
+            </div>
+            <div class="summary-stat">
+              <span class="summary-label">Average duration</span>
+              <span class="summary-value" id="calls-stat-avg">—</span>
+            </div>
+          </div>
+
+          <div class="surface-block ledger-block">
+            <div class="toolbar">
+              <div class="toolbar-left">
+                <h2 class="block-title">Call history</h2>
+              </div>
+              <div class="toolbar-right">
+                <div class="search-wrap">
+                  <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"/>
+                    <path d="m21 21-4.3-4.3"/>
+                  </svg>
+                  <input type="text" id="search-calls" class="input-search" placeholder="Filter by caller number or outcome" aria-label="Filter calls">
+                </div>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Caller</th>
+                    <th>Date &amp; time</th>
+                    <th>Duration</th>
+                    <th>Status</th>
+                    <th>Outcome</th>
+                    <th>Booking</th>
+                    <th class="col-actions">Dossier</th>
+                  </tr>
+                </thead>
+                <tbody id="tbody-calls">
+                  <tr><td colspan="7" class="loading-cell"><div class="spinner"></div></td></tr>
+                </tbody>
+              </table>
+            </div>
             <div class="pagination">
-              <div class="pagination-info" id="calls-page-info">Showing page 1</div>
+              <div class="pagination-info" id="calls-page-info">Page 1</div>
               <div class="pagination-controls">
-                <button class="btn-page" id="btn-call-prev">Prev</button>
-                <button class="btn-page" id="btn-call-next">Next</button>
+                <button type="button" class="btn-page" id="btn-call-prev">Previous</button>
+                <button type="button" class="btn-page" id="btn-call-next">Next</button>
               </div>
             </div>
           </div>
         </section>
-
       </div>
     </main>
 
-    <!-- Call Detail Drawer (Modal) -->
+    <!-- Call Dossier Drawer -->
     <div id="drawer-overlay" class="drawer-overlay"></div>
-    <div id="call-drawer" class="drawer">
+    <aside id="call-drawer" class="drawer" aria-label="Call dossier">
       <div class="drawer-header">
-        <h2 class="drawer-title">Call Details</h2>
-        <button id="btn-close-drawer" class="btn-icon">&times;</button>
+        <div>
+          <h2 class="drawer-title">Call dossier</h2>
+        </div>
+        <button type="button" id="btn-close-drawer" class="btn-icon" aria-label="Close drawer">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18"/>
+            <path d="m6 6 12 12"/>
+          </svg>
+        </button>
       </div>
       <div class="drawer-content" id="drawer-content">
         <div class="spinner"></div>
       </div>
+    </aside>
+
+    <!-- Vapi Setup Modal -->
+    <div id="vapi-modal-overlay" class="modal-overlay"></div>
+    <div id="vapi-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="vapi-modal-title">
+      <div class="modal-header">
+        <h2 class="modal-title" id="vapi-modal-title">Vapi setup</h2>
+        <button type="button" id="btn-close-vapi-modal" class="btn-icon" aria-label="Close modal">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18"/>
+            <path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
+      <form id="vapi-settings-form" class="modal-body">
+        <div class="form-grid">
+          <label class="form-field">
+            <span class="form-label">Vapi Public Key</span>
+            <input type="text" id="input-vapi-public-key" class="form-input" placeholder="e.g. 8a1b2c3d-..." required>
+          </label>
+          <label class="form-field">
+            <span class="form-label">Vapi Assistant ID</span>
+            <input type="text" id="input-vapi-assistant-id" class="form-input" placeholder="e.g. 4f5e6d7c-..." required>
+          </label>
+        </div>
+        <div id="vapi-form-error" class="form-error" role="alert"></div>
+        <div class="modal-footer">
+          <button type="button" id="btn-cancel-vapi-modal" class="btn btn-secondary">Cancel</button>
+          <button type="submit" id="btn-save-vapi" class="btn btn-primary">Save</button>
+        </div>
+      </form>
     </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>
   <script src="/static/js/dashboard.js"></script>
 </body>

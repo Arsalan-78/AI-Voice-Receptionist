@@ -243,3 +243,57 @@ async def test_multiple_tool_calls():
         assert data["results"][1]["toolCallId"] == "call_2"
         res2 = json.loads(data["results"][1]["result"])
         assert "Unknown tool" in res2["error"]
+
+
+@pytest.mark.asyncio
+async def test_webhook_assistant_request_returns_dynamic_prompt():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        payload = {
+            "message": {
+                "type": "assistant-request",
+                "call": {"customer": {"number": "+15550101010"}}
+            }
+        }
+        headers = {"x-vapi-secret": settings.vapi_webhook_secret}
+        resp = await ac.post("/vapi/webhook", json=payload, headers=headers)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert "assistant" in data
+        system_msg = data["assistant"]["model"]["messages"][0]["content"]
+        assert settings.business_name in system_msg
+        assert "check_availability" in system_msg
+
+
+@pytest.mark.asyncio
+@patch("app.api.webhook._persist_end_of_call_report")
+async def test_webhook_end_of_call_report_persists(mock_persist):
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        payload = {
+            "message": {
+                "type": "end-of-call-report",
+                "endedReason": "customer-ended-call",
+                "durationSeconds": 42.5,
+                "transcript": "AI: Hello\nUser: Book a haircut",
+                "call": {"customer": {"number": "+15559998888"}}
+            }
+        }
+        headers = {"x-vapi-secret": settings.vapi_webhook_secret}
+        resp = await ac.post("/vapi/webhook", json=payload, headers=headers)
+        assert resp.status_code == 200
+        assert resp.json() == {"ok": True}
+        mock_persist.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_webhook_status_update_returns_ok():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        payload = {
+            "message": {
+                "type": "status-update",
+                "status": "in-progress"
+            }
+        }
+        headers = {"x-vapi-secret": settings.vapi_webhook_secret}
+        resp = await ac.post("/vapi/webhook", json=payload, headers=headers)
+        assert resp.status_code == 200
+        assert resp.json() == {"ok": True}

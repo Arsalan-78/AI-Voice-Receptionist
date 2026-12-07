@@ -1,31 +1,27 @@
 """
-POST /vapi/webhook — Vapi Custom Tools webhook handler.
+POST /vapi/webhook — Vapi Server URL & Custom Tools webhook handler.
 
-Complies strictly with Vapi's Tool Calls Webhook specification:
-- Receives message.toolCallList or message.toolCalls (or functionCall fallback).
-- Authenticates using the configured VAPI_WEBHOOK_SECRET (via x-vapi-secret header).
-- Processes every tool call in the request.
-- Returns HTTP 200 with structured results array:
-  {
-    "results": [
-      {
-        "toolCallId": "<tool_call_id>",
-        "result": "<single-line stringified JSON result>"
-      }
-    ]
-  }
+Handles the complete Vapi Server URL lifecycle:
+- `tool-calls` / `function-call`: Executes `check_availability` & `save_booking`
+  and returns `{"results": [{"toolCallId": ..., "result": "<json>"}]}`.
+- `assistant-request`: Returns dynamic assistant overrides with today's live date/time.
+- `end-of-call-report`: Persists call transcript, duration, and outcome to `call_logs`.
+- `status-update` / `hang` / `speech-update`: Acknowledges cleanly with HTTP 200.
 """
 import json
 from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from slowapi import Limiter
 from slowapi.util import get_remote_address
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.db.models import Booking, CallLog, CallOutcome
 from app.db.session import get_db
 from app.services.booking_service import check_availability, save_booking
+from app.services.vapi_service import build_receptionist_system_prompt
 from app.utils.logging_config import get_logger
 
 router = APIRouter()
@@ -44,7 +40,9 @@ class VapiFunctionCallPayload(BaseModel):
 
 
 class VapiMessage(BaseModel):
-    type: str = Field(default="tool-calls", description="Vapi message type (e.g. 'tool-calls', 'function-call')")
+    model_config = ConfigDict(extra="allow")
+
+    type: str = Field(default="tool-calls", description="Vapi message type")
     toolCallList: list[dict[str, Any]] | None = Field(default=None, description="Vapi list of tool calls")
     toolCalls: list[dict[str, Any]] | None = Field(default=None, description="Alternative Vapi list of tool calls")
     functionCall: VapiFunctionCallPayload | None = None
@@ -52,7 +50,98 @@ class VapiMessage(BaseModel):
 
 
 class VapiWebhookRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
     message: VapiMessage
+
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+def _extract_caller_phone(call_data: dict[str, Any]) -> str:
+    customer_data = call_data.get("customer") or {}
+    if isinstance(customer_data, dict):
+        return str(customer_data.get("number") or call_data.get("from") or "unknown")
+    return str(call_data.get("from") or "unknown")
+
+
+def _parse_transcript_for_storage(msg: dict[str, Any]) -> list[dict[str, str]]:
+    """Normalize Vapi end-of-call-report transcript/messages into [{role, content}]."""
+    artifact = msg.get("artifact") or {}
+    messages = artifact.get("messages") or msg.get("messages")
+    if isinstance(messages, list) and messages:
+        normalized = []
+        for item in messages:
+            if not isinstance(item, dict):
+                continue
+            role = str(item.get("role") or "unknown")
+            content = str(item.get("message") or item.get("content") or "").strip()
+            if content:
+                normalized.append({"role": role, "content": content})
+        if normalized:
+            return normalized
+
+    raw = artifact.get("transcript") or msg.get("transcript") or ""
+    if isinstance(raw, str) and raw.strip():
+        lines = []
+        for line in raw.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            if line.startswith("AI:"):
+                lines.append({"role": "assistant", "content": line[3:].strip()})
+            elif line.startswith("User:"):
+                lines.append({"role": "user", "content": line[5:].strip()})
+            else:
+                lines.append({"role": "unknown", "content": line})
+        return lines
+    return []
+
+
+async def _persist_end_of_call_report(
+    msg_dict: dict[str, Any],
+    caller_phone: str,
+    db: AsyncSession,
+) -> None:
+    """Save end-of-call-report into PostgreSQL `call_logs`."""
+    duration = msg_dict.get("durationSeconds")
+    if duration is None:
+        duration = msg_dict.get("durationMs")
+        if isinstance(duration, (int, float)):
+            duration = duration / 1000.0
+
+    ended_reason = str(msg_dict.get("endedReason") or "").lower()
+    transcript = _parse_transcript_for_storage(msg_dict)
+
+    # Determine outcome: check if caller has a recent confirmed booking, else map endedReason
+    outcome = CallOutcome.fallback
+    if caller_phone != "unknown":
+        recent_booking = (
+            await db.execute(
+                select(Booking)
+                .where(Booking.caller_number == caller_phone)
+                .order_by(Booking.created_at.desc())
+                .limit(1)
+            )
+        ).scalars().first()
+        if recent_booking:
+            outcome = CallOutcome.booked
+
+    if outcome != CallOutcome.booked and any(
+        k in ended_reason for k in ("hangup", "silence", "no-answer", "busy", "error")
+    ):
+        outcome = CallOutcome.abandoned
+
+    log_row = CallLog(
+        caller_number=caller_phone,
+        transcript=transcript,
+        duration_seconds=float(duration) if isinstance(duration, (int, float)) else None,
+        outcome=outcome,
+    )
+    db.add(log_row)
+    try:
+        await db.commit()
+    except Exception as exc:
+        await db.rollback()
+        logger.exception("Failed to persist end-of-call-report to call_logs", exc_info=exc)
 
 
 # ── Single Tool Dispatcher ───────────────────────────────────────────────────
@@ -114,7 +203,7 @@ async def dispatch_single_tool(
 
 @router.post(
     "/webhook",
-    summary="Vapi Custom Tools Webhook",
+    summary="Vapi Server URL & Custom Tools Webhook",
 )
 @limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 async def vapi_webhook(
@@ -124,8 +213,9 @@ async def vapi_webhook(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """
-    Vapi custom tools webhook endpoint.
-    Authenticates requests with x-vapi-secret and returns Vapi tool result structure.
+    Vapi Server URL endpoint.
+    Authenticates requests with x-vapi-secret and handles tool calls,
+    assistant-request, end-of-call-report, and status events.
     """
     # 1. Authenticate incoming request via VAPI_WEBHOOK_SECRET
     if not x_vapi_secret or x_vapi_secret != settings.vapi_webhook_secret:
@@ -133,11 +223,42 @@ async def vapi_webhook(
         raise HTTPException(status_code=401, detail="Invalid webhook secret")
 
     msg = payload.message
+    msg_dict = msg.model_dump()
     call_data = msg.call or {}
-    customer_data = call_data.get("customer", {})
-    caller_phone = customer_data.get("number") or call_data.get("from") or "unknown"
+    caller_phone = _extract_caller_phone(call_data)
 
-    # 2. Collect tool calls from toolCallList, toolCalls, or legacy functionCall
+    # 2. Handle non-tool Vapi Server URL lifecycle events
+    if msg.type == "assistant-request":
+        logger.info("Handling Vapi assistant-request", extra={"caller_phone": caller_phone})
+        return {
+            "assistant": {
+                "firstMessage": (
+                    f"Thank you for calling {settings.business_name}. "
+                    "How may I help you book an appointment today?"
+                ),
+                "model": {
+                    "provider": "groq",
+                    "model": settings.groq_model,
+                    "temperature": settings.groq_temperature,
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": build_receptionist_system_prompt(),
+                        }
+                    ],
+                },
+            }
+        }
+
+    if msg.type == "end-of-call-report":
+        logger.info("Persisting Vapi end-of-call-report", extra={"caller_phone": caller_phone})
+        await _persist_end_of_call_report(msg_dict, caller_phone, db)
+        return {"ok": True}
+
+    if msg.type in ("status-update", "hang", "speech-update", "conversation-update", "transcript"):
+        return {"ok": True}
+
+    # 3. Collect tool calls from toolCallList, toolCalls, or legacy functionCall
     incoming_tools: list[dict[str, Any]] = []
 
     if msg.toolCallList and len(msg.toolCallList) > 0:
@@ -166,7 +287,7 @@ async def vapi_webhook(
             ]
         }
 
-    # 3. Process each tool call and format results
+    # 4. Process each tool call and format results
     results_list: list[dict[str, str]] = []
 
     for tool in incoming_tools:
@@ -193,7 +314,6 @@ async def vapi_webhook(
             },
         )
 
-        # Execute tool
         try:
             exec_result = await dispatch_single_tool(
                 tool_name=tool_name,
@@ -201,7 +321,6 @@ async def vapi_webhook(
                 caller_phone=caller_phone,
                 db=db,
             )
-            # Vapi specification: result should be a single-line string
             result_str = json.dumps(exec_result, separators=(",", ":"))
             results_list.append({
                 "toolCallId": tool_id,
@@ -214,5 +333,4 @@ async def vapi_webhook(
                 "error": f"Internal execution error: {str(exc)}",
             })
 
-    # 4. Return standard Vapi tool response format
     return {"results": results_list}

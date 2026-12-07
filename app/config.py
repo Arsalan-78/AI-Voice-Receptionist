@@ -90,7 +90,19 @@ class Settings(BaseSettings):
     )
     vapi_private_api_key: str = Field(
         default="",
-        description="Vapi Private API Key for accessing call logs securely",
+        description="Vapi Private API Key for accessing call logs and provisioning assistants",
+    )
+    vapi_public_key: str = Field(
+        default="",
+        description="Optional Vapi Public Key for browser Web SDK voice testing",
+    )
+    vapi_assistant_id: str = Field(
+        default="",
+        description="Optional Vapi Assistant ID for syncing and browser Web SDK calls",
+    )
+    public_base_url: str = Field(
+        default="",
+        description="Public HTTPS base URL where Vapi sends webhook events",
     )
 
     # ── Rate limiting ─────────────────────────────────────────────────────────
